@@ -1,0 +1,559 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { createPartyInwardAction, FabricActionState } from "@/actions/fabric";
+import {
+  PackagePlus,
+  AlertTriangle,
+  CheckCircle2,
+  Plus,
+  Trash2,
+  ArrowDownLeft,
+  Layers,
+  Sparkles,
+  Building2,
+} from "lucide-react";
+import { metersToYards, yardsToMeters, computeDiscrepancy } from "@/lib/units";
+import DatePicker from "@/components/ui/DatePicker";
+
+interface PartyOption {
+  id: string;
+  name: string;
+  code: string;
+}
+
+interface InwardReferenceOption {
+  partyId: string;
+  partyChallanNo: string;
+}
+
+export interface InwardRowState {
+  id: string;
+  fabricType: string;
+  colorShade: string;
+  unit: "METERS" | "YARDS" | "PIECES";
+  rollCount: string;
+  challanQty: string;
+  measuredQty: string;
+}
+
+export default function FabricInwardForm({
+  parties,
+  existingInwards = [],
+}: {
+  parties: PartyOption[];
+  existingInwards?: InwardReferenceOption[];
+}) {
+  const [state, formAction, isPending] = useActionState<FabricActionState, FormData>(
+    createPartyInwardAction,
+    {}
+  );
+
+  const [formKey, setFormKey] = useState(0);
+  const [selectedPartyId, setSelectedPartyId] = useState("");
+  const [partyChallanNo, setPartyChallanNo] = useState("");
+
+  useEffect(() => {
+    if (state?.success) {
+      setRows([
+        {
+          id: 'row-' + Date.now(),
+          fabricType: '',
+          colorShade: '',
+          unit: 'METERS',
+          rollCount: '1',
+          challanQty: '',
+          measuredQty: '',
+        },
+      ]);
+      setSelectedPartyId("");
+      setPartyChallanNo("");
+      setFormKey((k) => k + 1);
+    }
+  }, [state]);
+
+  const [rows, setRows] = useState<InwardRowState[]>([
+    {
+      id: "row-" + Date.now(),
+      fabricType: "",
+      colorShade: "",
+      unit: "METERS",
+      rollCount: "1",
+      challanQty: "",
+      measuredQty: "",
+    },
+  ]);
+
+  const addRow = () => {
+    setRows((prev) => [
+      ...prev,
+      {
+        id: "row-" + Date.now() + "-" + Math.random().toString(16).slice(2, 6),
+        fabricType: "",
+        colorShade: "",
+        unit: "METERS",
+        rollCount: "1",
+        challanQty: "",
+        measuredQty: "",
+      },
+    ]);
+  };
+
+  const removeRow = (id: string) => {
+    if (rows.length <= 1) return;
+    setRows((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const updateRow = (id: string, field: keyof InwardRowState, value: string) => {
+    setRows((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, [field]: value } : r))
+    );
+  };
+
+  // Compute live multi-row summary aggregates
+  let totalRolls = 0;
+  let totalContClaimedM = 0;
+  let totalContMeasuredM = 0;
+  let totalPiecesClaimed = 0;
+  let totalPiecesMeasured = 0;
+
+  for (const r of rows) {
+    const rRolls = parseInt(r.rollCount) || 0;
+    totalRolls += rRolls;
+
+    const cQty = parseFloat(r.challanQty) || 0;
+    const mQty = parseFloat(r.measuredQty) || 0;
+
+    if (r.unit === "PIECES") {
+      totalPiecesClaimed += Math.round(cQty);
+      totalPiecesMeasured += Math.round(mQty);
+    } else {
+      const cMeters = r.unit === "YARDS" ? yardsToMeters(cQty) : cQty;
+      const mMeters = r.unit === "YARDS" ? yardsToMeters(mQty) : mQty;
+      totalContClaimedM += cMeters;
+      totalContMeasuredM += mMeters;
+    }
+  }
+
+  const contShortageM = Number(Math.max(0, totalContClaimedM - totalContMeasuredM).toFixed(2));
+  const piecesShortage = Math.max(0, totalPiecesClaimed - totalPiecesMeasured);
+
+  // Real-time client duplicate check
+  const trimmedChallan = partyChallanNo.trim().toUpperCase();
+  const isDuplicateChallan = Boolean(
+    selectedPartyId &&
+    trimmedChallan &&
+    existingInwards.some(
+      (inv) =>
+        inv.partyId === selectedPartyId &&
+        inv.partyChallanNo.trim().toUpperCase() === trimmedChallan
+    )
+  );
+  const selectedParty = parties.find((p) => p.id === selectedPartyId);
+
+  // Strict completeness verification across all added item rows
+  const isRowsValid =
+    rows.length > 0 &&
+    rows.every((r) => {
+      const cQty = parseFloat(r.challanQty);
+      const mQty = parseFloat(r.measuredQty);
+      const rolls = parseInt(r.rollCount, 10);
+      return (
+        r.fabricType.trim().length > 0 &&
+        r.colorShade.trim().length > 0 &&
+        !isNaN(rolls) &&
+        rolls > 0 &&
+        !isNaN(cQty) &&
+        cQty > 0 &&
+        !isNaN(mQty) &&
+        mQty > 0
+      );
+    });
+
+  const isFormValid =
+    Boolean(selectedPartyId) &&
+    Boolean(partyChallanNo.trim()) &&
+    !isDuplicateChallan &&
+    isRowsValid;
+
+  return (
+    <div className="bg-white border border-zinc-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-6">
+      {/* Header */}
+      <div className="flex items-center gap-2.5 pb-3.5 border-b border-zinc-100">
+        <div className="w-9 h-9 rounded-lg bg-zinc-900 text-white flex items-center justify-center shadow-xs">
+          <PackagePlus className="w-5 h-5" />
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-zinc-950">Party Fabric Inward Receipt</h2>
+          <p className="text-xs text-zinc-500">
+            Multi-item delivery receipt with live unit conversion (m ↔ yd) & pieces tracking
+          </p>
+        </div>
+      </div>
+
+      {state?.message && (
+        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+          <span className="font-semibold">{state.message}</span>
+        </div>
+      )}
+
+      {state?.error && (
+        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" />
+          <span className="font-semibold">{state.error}</span>
+        </div>
+      )}
+
+      <form key={formKey} action={formAction} className="space-y-6">
+        {/* Top Header Card: Date first, then Party, then Challan #, then Merged Remarks */}
+        <div className="p-4 rounded-xl bg-zinc-50/70 border border-zinc-200 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            {/* 1. Challan / Receiving Date (Moved first per requirement 5) */}
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wider mb-1.5">
+                Challan / Receiving Date
+              </label>
+              <DatePicker
+                name="challanDate"
+                required
+                defaultValue={new Date().toISOString().split("T")[0]}
+              />
+            </div>
+
+            {/* 2. Client Party / Mill */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wider">
+                  Client Party / Mill *
+                </label>
+                <a
+                  href="/dashboard?tab=parties"
+                  className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 underline underline-offset-2 flex items-center gap-1 transition-colors"
+                >
+                  <Building2 className="w-3 h-3 text-zinc-400" />
+                  <span>+ Add Party</span>
+                </a>
+              </div>
+              <select
+                name="partyId"
+                required
+                value={selectedPartyId}
+                onChange={(e) => setSelectedPartyId(e.target.value)}
+                className="w-full h-11 px-3 bg-white border border-zinc-300 rounded-lg text-xs font-medium text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900"
+              >
+                <option value="">-- Select Party / Brand --</option>
+                {parties.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 3. Party Challan / Bilty # */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wider">
+                  Party Challan / Bilty # *
+                </label>
+                {isDuplicateChallan && (
+                  <span className="text-[10px] font-mono font-bold text-rose-600 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">
+                    Already Exists
+                  </span>
+                )}
+              </div>
+              <input
+                type="text"
+                name="partyChallanNo"
+                required
+                value={partyChallanNo}
+                onChange={(e) => setPartyChallanNo(e.target.value)}
+                placeholder="e.g. CH-8901"
+                className={`w-full h-11 px-3 bg-white border rounded-lg text-xs font-mono font-bold text-zinc-900 focus:outline-hidden focus:ring-2 ${
+                  isDuplicateChallan
+                    ? "border-rose-400 focus:ring-rose-500 bg-rose-50/20 text-rose-950"
+                    : "border-zinc-300 focus:ring-zinc-900"
+                }`}
+              />
+              {isDuplicateChallan && (
+                <p className="mt-1 text-[11px] text-rose-600 font-medium flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Challan #{partyChallanNo.trim()} already exists for {selectedParty?.name || "this party"}. Must be unique.
+                  </span>
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Merged Single Field: REMARKS AND VEHICLE INFO (Requirement 1) */}
+          <div className="pt-2 border-t border-zinc-200/60">
+            <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wider mb-1">
+              REMARKS AND VEHICLE INFO
+            </label>
+            <input
+              type="text"
+              name="remarks"
+              placeholder="e.g. Aslam - Suzuki Ravi (LEA-1920) • Received in sound condition, sealed bundles"
+              className="w-full h-11 px-3.5 bg-white border border-zinc-300 rounded-lg text-xs text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900"
+            />
+          </div>
+        </div>
+        {/* Multi-Item Lot Builder Section */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-zinc-700" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
+              Inward Items & Lots ({rows.length})
+            </h3>
+          </div>
+
+          {/* Table / Row cards */}
+          <div className="space-y-3">
+            {rows.map((row, index) => {
+              const cQty = parseFloat(row.challanQty) || 0;
+              const mQty = parseFloat(row.measuredQty) || 0;
+              const disc = computeDiscrepancy(cQty, mQty, row.unit);
+
+              // Real-time secondary conversion
+              let claimedCompanion: string | null = null;
+              let measuredCompanion: string | null = null;
+
+              if (row.unit === "YARDS") {
+                if (cQty > 0) claimedCompanion = `≈ ${yardsToMeters(cQty).toFixed(2)} m`;
+                if (mQty > 0) measuredCompanion = `≈ ${yardsToMeters(mQty).toFixed(2)} m`;
+              } else if (row.unit === "METERS") {
+                if (cQty > 0) claimedCompanion = `≈ ${metersToYards(cQty).toFixed(2)} yd`;
+                if (mQty > 0) measuredCompanion = `≈ ${metersToYards(mQty).toFixed(2)} yd`;
+              }
+
+              return (
+                <div
+                  key={row.id}
+                  className="p-3.5 rounded-xl border border-zinc-200 bg-white hover:border-zinc-300 transition-all space-y-3 shadow-2xs"
+                >
+                  {/* Row Header with Item Index and Delete */}
+                  <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-zinc-100 text-zinc-700 text-[11px] font-bold flex items-center justify-center font-mono">
+                        {index + 1}
+                      </span>
+                      <span className="text-xs font-bold text-zinc-800">
+                        {row.fabricType || `Item #${index + 1}`}
+                        {row.colorShade ? ` • ${row.colorShade}` : ""}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {/* Shortage indicator pill */}
+                      {cQty > 0 && mQty > 0 && (
+                        <div
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded-md font-semibold flex items-center gap-1 ${
+                            disc.isShortage
+                              ? "bg-rose-50 text-rose-700 border border-rose-200"
+                              : disc.isSurplus
+                              ? "bg-blue-50 text-blue-700 border border-blue-200"
+                              : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          }`}
+                        >
+                          <span>
+                            {disc.isShortage
+                              ? `Shortage: ${disc.formattedPrimary} (${disc.percent}%)`
+                              : disc.isSurplus
+                              ? `Surplus: ${disc.formattedPrimary}`
+                              : "Exact Match (0 shortage)"}
+                          </span>
+                        </div>
+                      )}
+
+                      {rows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeRow(row.id)}
+                          className="w-7 h-7 rounded-md text-zinc-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+                          title="Remove item row"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Row Input Fields Grid (Reordered per user requirements 3 & 4) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    {/* 1. Fabric Construction */}
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+                        Fabric Construction
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={row.fabricType}
+                        onChange={(e) => updateRow(row.id, "fabricType", e.target.value)}
+                        placeholder="e.g. Lawn 68/68, Cambric, Sleeves"
+                        className="w-full h-10 px-2.5 bg-white border border-zinc-300 rounded-lg text-xs text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900"
+                      />
+                    </div>
+
+                    {/* 2. Color / Shade */}
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+                        Color / Shade
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={row.colorShade}
+                        onChange={(e) => updateRow(row.id, "colorShade", e.target.value)}
+                        placeholder="e.g. Greige, White, Blue"
+                        className="w-full h-10 px-2.5 bg-white border border-zinc-300 rounded-lg text-xs text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900"
+                      />
+                    </div>
+
+                    {/* 3. Pack (Title changed to Pack per requirement 4) */}
+                    <div className="sm:col-span-1">
+                      <label className="block text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+                        Pack
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        value={row.rollCount}
+                        onChange={(e) => updateRow(row.id, "rollCount", e.target.value)}
+                        placeholder="1"
+                        className="w-full h-10 px-2 bg-white border border-zinc-300 rounded-lg text-xs font-mono tabular-nums text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900"
+                      />
+                    </div>
+
+                    {/* 4. Claimed (step='any' completely fixes the .01 bug in pcs entry!) */}
+                    <div className="sm:col-span-2">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">
+                          Claimed
+                        </label>
+                        {claimedCompanion && (
+                          <span className="text-[9px] font-mono font-medium text-emerald-700 bg-emerald-50 px-1 rounded">
+                            {claimedCompanion}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        value={row.challanQty}
+                        onChange={(e) => updateRow(row.id, "challanQty", e.target.value)}
+                        placeholder={row.unit === "PIECES" ? "e.g. 200" : "e.g. 10000"}
+                        className="w-full h-10 px-2.5 bg-white border border-zinc-300 rounded-lg text-xs font-mono font-semibold tabular-nums text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900"
+                      />
+                    </div>
+
+                    {/* 5. Unit (Moved after Claimed, title Unit, options M, Yd, Pcs per requirement 3) */}
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+                        Unit
+                      </label>
+                      <select
+                        value={row.unit}
+                        onChange={(e) =>
+                          updateRow(
+                            row.id,
+                            "unit",
+                            e.target.value as "METERS" | "YARDS" | "PIECES"
+                          )
+                        }
+                        className="w-full h-10 px-2.5 bg-zinc-50 border border-zinc-300 rounded-lg text-xs font-bold text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900 cursor-pointer font-mono"
+                      >
+                        <option value="METERS">M</option>
+                        <option value="YARDS">Yd</option>
+                        <option value="PIECES">Pcs</option>
+                      </select>
+                    </div>
+
+                    {/* 6. Measured (step='any' fixes the .01 bug in pcs entry!) */}
+                    <div className="sm:col-span-2">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">
+                          Measured
+                        </label>
+                        {measuredCompanion && (
+                          <span className="text-[9px] font-mono font-medium text-emerald-700 bg-emerald-50 px-1 rounded">
+                            {measuredCompanion}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        value={row.measuredQty}
+                        onChange={(e) => updateRow(row.id, "measuredQty", e.target.value)}
+                        placeholder={row.unit === "PIECES" ? "e.g. 199" : "e.g. 9900"}
+                        className="w-full h-10 px-2.5 bg-white border border-zinc-300 rounded-lg text-xs font-mono font-semibold tabular-nums text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-zinc-900"
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Add Item Row Button - Full Width below last row (Requirement 2) */}
+            <button
+              type="button"
+              onClick={addRow}
+              className="w-full h-11 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs mt-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Item Row</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Hidden payload of rows */}
+        <input type="hidden" name="itemsPayload" value={JSON.stringify(rows)} />
+
+        {/* Submit Button */}
+        <div className="pt-2">
+          <button
+            type="submit"
+            disabled={!isFormValid || isPending}
+            className={`w-full h-12 rounded-lg text-sm font-bold shadow-xs transition-all flex items-center justify-center gap-2 ${
+              !isFormValid || isPending
+                ? "bg-zinc-200 text-zinc-400 cursor-not-allowed border border-zinc-300"
+                : "bg-zinc-950 hover:bg-zinc-800 text-white cursor-pointer"
+            }`}
+          >
+            {isPending ? (
+              <span className="flex items-center gap-2">
+                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <span>Recording Inward & Posting to Ledger...</span>
+              </span>
+            ) : (
+              <>
+                <ArrowDownLeft className={`w-4 h-4 ${!isFormValid ? "text-zinc-400" : "text-emerald-400"}`} />
+                <span>Save & Generate Inward Gate Pass ({rows.length} Items)</span>
+              </>
+            )}
+          </button>
+          {!isFormValid && (
+            <p className="text-[11px] text-zinc-500 text-center mt-1.5 font-mono">
+              {!selectedPartyId
+                ? "Select Client Party / Mill to proceed"
+                : !partyChallanNo.trim()
+                ? "Enter Party Challan / Bilty # to proceed"
+                : isDuplicateChallan
+                ? `Challan #${partyChallanNo.trim()} is already registered for this party`
+                : "Fill fabric specification, color shade, roll count, and quantities in all item rows"}
+            </p>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
