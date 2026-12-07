@@ -14,7 +14,7 @@ import {
 } from "@/lib/workstations";
 import DatePicker from "@/components/ui/DatePicker";
 import { formatPakistanDate, getPakistanTodayIso } from "@/lib/dateUtils";
-import { downloadLedgerPdf } from "@/lib/pdfExport";
+import { downloadLedgerPdf, formatMovementType } from "@/lib/pdfExport";
 import {
   GitFork,
   ArrowRight,
@@ -1523,7 +1523,7 @@ export default function WorkstationManager({
                     formatPakistanDate(r.timestamp),
                     r.partyName || "",
                     r.partyChallanNo ? `#${r.partyChallanNo}` : "—",
-                    `${r.entryType}: ${r.description}`,
+                    `${formatMovementType(r.entryType)}: ${r.description}`,
                     r.inQty > 0 ? `+${ledgerUnitFilter === "PIECES" ? r.inQty : r.inQty.toFixed(2)} ${unitLabel}` : "—",
                     r.outQty > 0 ? `-${ledgerUnitFilter === "PIECES" ? r.outQty : r.outQty.toFixed(2)} ${unitLabel}` : "—",
                     r.shortageQty > 0 ? `-${ledgerUnitFilter === "PIECES" ? r.shortageQty : r.shortageQty.toFixed(2)} ${unitLabel}` : "—",
@@ -1548,7 +1548,7 @@ export default function WorkstationManager({
                       formatPakistanDate(r.timestamp),
                       `"${(r.partyName || "").replace(/"/g, '""')}"`,
                       `"${(r.partyChallanNo || "").replace(/"/g, '""')}"`,
-                      r.entryType,
+                      formatMovementType(r.entryType),
                       `"${(r.description || "").replace(/"/g, '""')}"`,
                       r.inQty,
                       r.outQty,

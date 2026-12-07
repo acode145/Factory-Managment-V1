@@ -1,6 +1,12 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
+export function formatMovementType(type: string): string {
+  if (type === "OUTWARD_TO_VENDOR") return "OTV PROCESS";
+  if (type === "INWARD_FROM_VENDOR") return "IFV PROCESS";
+  return type;
+}
+
 export interface LedgerPdfSection {
   title?: string;
   headers: string[];
@@ -12,6 +18,7 @@ export interface LedgerPdfOptions {
   title: string;
   subtitle?: string;
   filters?: string[];
+  printedBy?: string;
   headers?: string[];
   rows?: (string | number)[][];
   sections?: LedgerPdfSection[];
@@ -23,6 +30,7 @@ export function downloadLedgerPdf({
   title,
   subtitle,
   filters = [],
+  printedBy,
   headers = [],
   rows = [],
   sections,
@@ -45,35 +53,27 @@ export function downloadLedgerPdf({
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 36;
 
-  // Header Banner
-  doc.setFillColor(24, 24, 27); // zinc-900
-  doc.rect(0, 0, pageWidth, 64, "F");
-
-  doc.setTextColor(255, 255, 255);
+  // Clean Light Header
+  doc.setTextColor(24, 24, 27); // zinc-900
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
-  doc.text("Factory-Management v1", margin, 26);
+  doc.text("Factory-Management v1", margin, 32);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.setTextColor(212, 212, 216); // zinc-300
-  doc.text(title, margin, 44);
+  doc.setTextColor(82, 82, 91); // zinc-600
+  doc.text(title, margin, 48);
 
-  doc.setFontSize(8.5);
-  doc.text(
-    `Generated: ${new Date().toLocaleDateString("en-GB")} ${new Date().toLocaleTimeString("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })}`,
-    pageWidth - margin,
-    26,
-    { align: "right" }
-  );
   if (subtitle) {
-    doc.text(subtitle, pageWidth - margin, 44, { align: "right" });
+    doc.setFontSize(9);
+    doc.text(subtitle, pageWidth - margin, 48, { align: "right" });
   }
 
-  let startY = 82;
+  doc.setDrawColor(228, 228, 231); // zinc-200
+  doc.setLineWidth(0.75);
+  doc.line(margin, 58, pageWidth - margin, 58);
+
+  let startY = 74;
   if (filters.length > 0) {
     doc.setTextColor(82, 82, 91); // zinc-600
     doc.setFontSize(8.5);
@@ -131,8 +131,17 @@ export function downloadLedgerPdf({
       didDrawPage: () => {
         const pageCount = doc.getNumberOfPages();
         const currentPage = doc.getCurrentPageInfo().pageNumber;
+        const nowStr = `${new Date().toLocaleDateString("en-GB")} ${new Date().toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })}`;
         doc.setFontSize(8);
         doc.setTextColor(113, 113, 122);
+        doc.text(
+          `${printedBy ? `Printed by: ${printedBy}  |  ` : ""}Printed: ${nowStr}`,
+          margin,
+          pageHeight - 18
+        );
         doc.text(
           `Page ${currentPage} of ${pageCount}`,
           pageWidth - margin,

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { metersToYards, yardsToMeters } from "@/lib/units";
 import { formatPakistanDate } from "@/lib/dateUtils";
-import { downloadLedgerPdf } from "@/lib/pdfExport";
+import { downloadLedgerPdf, formatMovementType } from "@/lib/pdfExport";
 
 export interface LedgerEntry {
   id: string;
@@ -359,7 +359,7 @@ export default function PartyRunningLedger({
               if (continuousEntries.length > 0) {
                 sections.push({
                   title: "Continuous Fabric Ledger (Meters / Yards)",
-                  headers: ["Date", "Challan", "Type", "Reference", "Fabric", "In (+)", "Out (-)", "Shortage", "Balance"],
+                  headers: ["Date", "Challan", "Type & Ref", "Fabric", "In (+)", "Out (-)", "Shortage", "Balance"],
                   rows: continuousEntries.map((e) => {
                     const inV = Number(e.creditMeters || 0);
                     const outV = Number(e.debitMeters || 0);
@@ -368,8 +368,7 @@ export default function PartyRunningLedger({
                     return [
                       formatPakistanDate(e.timestamp),
                       e.partyChallanNo ? `#${e.partyChallanNo}` : "—",
-                      e.movementType,
-                      e.referenceNumber || "—",
+                      `${formatMovementType(e.movementType)}\n${e.referenceNumber || "—"}`,
                       e.fabricDescription || "—",
                       inV > 0 ? `+${fmtCont(inV)}` : "—",
                       outV > 0 ? `-${fmtCont(outV)}` : "—",
@@ -377,13 +376,13 @@ export default function PartyRunningLedger({
                       fmtCont(balV),
                     ];
                   }),
-                  rightAlignCols: [5, 6, 7, 8],
+                  rightAlignCols: [4, 5, 6, 7],
                 });
               }
               if (piecesEntries.length > 0) {
                 sections.push({
                   title: "Cut Pieces Ledger (pcs)",
-                  headers: ["Date", "Challan", "Type", "Reference", "Fabric", "In (+)", "Out (-)", "Shortage", "Balance"],
+                  headers: ["Date", "Challan", "Type & Ref", "Fabric", "In (+)", "Out (-)", "Shortage", "Balance"],
                   rows: piecesEntries.map((e) => {
                     const inV = e.creditPieces || 0;
                     const outV = e.debitPieces || 0;
@@ -392,8 +391,7 @@ export default function PartyRunningLedger({
                     return [
                       formatPakistanDate(e.timestamp),
                       e.partyChallanNo ? `#${e.partyChallanNo}` : "—",
-                      e.movementType,
-                      e.referenceNumber || "—",
+                      `${formatMovementType(e.movementType)}\n${e.referenceNumber || "—"}`,
                       e.fabricDescription || "—",
                       inV > 0 ? `+${inV} pcs` : "—",
                       outV > 0 ? `-${outV} pcs` : "—",
@@ -401,7 +399,7 @@ export default function PartyRunningLedger({
                       `${balV} pcs`,
                     ];
                   }),
-                  rightAlignCols: [5, 6, 7, 8],
+                  rightAlignCols: [4, 5, 6, 7],
                 });
               }
               downloadLedgerPdf({
@@ -431,7 +429,7 @@ export default function PartyRunningLedger({
                     new Date(e.timestamp).toISOString().slice(0, 10),
                     `"${(e.partyChallanNo || "").replace(/"/g, '""')}"`,
                     e.itemCategory || "CONTINUOUS",
-                    e.movementType,
+                    formatMovementType(e.movementType),
                     `"${(e.referenceNumber || "").replace(/"/g, '""')}"`,
                     `"${(e.fabricDescription || "").replace(/"/g, '""')}"`,
                     isPcs ? e.creditPieces || 0 : e.creditMeters || 0,
