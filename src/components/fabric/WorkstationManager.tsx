@@ -231,6 +231,12 @@ export default function WorkstationManager({
     return ["STORE"] as WorkstationDepartment[];
   }, [fromDept, isCuttingMode]);
 
+  useEffect(() => {
+    if (allowedToDepartments.length > 0 && !allowedToDepartments.includes(toDept)) {
+      setToDept(allowedToDepartments[0]);
+    }
+  }, [allowedToDepartments, toDept]);
+
   const handlePartyChange = (partyId: string) => {
     setSelectedPartyId(partyId);
     setSelectedInwardId("");
