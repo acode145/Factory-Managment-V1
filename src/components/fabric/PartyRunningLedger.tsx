@@ -354,7 +354,7 @@ export default function PartyRunningLedger({
             type="button"
             onClick={() => {
               const fmtCont = (m: number) =>
-                `${m.toFixed(2)} m (${metersToYards(m).toFixed(1)} yd)`;
+                `${m.toFixed(2)} m\n(${metersToYards(m).toFixed(1)} yd)`;
               const sections = [];
               if (continuousEntries.length > 0) {
                 sections.push({
@@ -403,7 +403,7 @@ export default function PartyRunningLedger({
                 });
               }
               downloadLedgerPdf({
-                title: `Party Running Ledger — ${currentParty?.name || "Client"}`,
+                title: `Party Fabric Running Ledger — ${currentParty?.name || "Client"}`,
                 subtitle: `${selectedChallan === "ALL" ? "All Challans" : `Challan #${selectedChallan}`} • ${filteredEntries.length} entries`,
                 filters: [
                   `Party: ${currentParty?.name || "—"} (${currentParty?.code || ""})`,

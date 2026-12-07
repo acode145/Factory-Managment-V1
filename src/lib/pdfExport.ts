@@ -128,6 +128,32 @@ export function downloadLedgerPdf({
         fillColor: [250, 250, 250],
       },
       columnStyles,
+      willDrawCell: (data) => {
+        if (
+          data.section === "body" &&
+          Array.isArray(data.cell.text) &&
+          data.cell.text.length === 2 &&
+          data.cell.text[1].includes("yd)")
+        ) {
+          (data.cell as any)._twoToneLines = [...data.cell.text];
+          data.cell.text = [];
+        }
+      },
+      didDrawCell: (data) => {
+        const lines: string[] | undefined = (data.cell as any)._twoToneLines;
+        if (data.section === "body" && lines && lines.length === 2) {
+          const x = data.cell.x + data.cell.width - data.cell.padding("right");
+          const y1 = data.cell.y + data.cell.padding("top") + 7;
+          const y2 = y1 + 9.5;
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(8);
+          doc.setTextColor(24, 24, 27);
+          doc.text(lines[0], x, y1, { align: "right" });
+          doc.setFontSize(7);
+          doc.setTextColor(113, 113, 122);
+          doc.text(lines[1], x, y2, { align: "right" });
+        }
+      },
       didDrawPage: () => {
         const pageCount = doc.getNumberOfPages();
         const currentPage = doc.getCurrentPageInfo().pageNumber;
