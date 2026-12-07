@@ -119,18 +119,54 @@ export default function FabricInwardManager({ parties, inwardList }: FabricInwar
                       <div className="grid grid-cols-2 gap-2 p-2 rounded-lg bg-zinc-50 border border-zinc-100 text-[11px] font-mono">
                         <div>
                           <span className="text-[9px] uppercase text-zinc-400 block font-sans">Claimed</span>
-                          <span className="font-semibold text-zinc-800">{item.challanMeters.toFixed(2)}m</span>
-                          <span className="text-[10px] text-zinc-500 block">
-                            ≈ {metersToYards(item.challanMeters).toFixed(1)}yd
-                          </span>
+                          {(() => {
+                            const pcs = (item.items || [])
+                              .filter((it: any) => it.unit === "PIECES")
+                              .reduce((s: number, it: any) => s + Number(it.claimedQty || 0), 0);
+                            return (
+                              <>
+                                {(item.challanMeters > 0 || pcs === 0) && (
+                                  <>
+                                    <span className="font-semibold text-zinc-800">{item.challanMeters.toFixed(2)}m</span>
+                                    <span className="text-[10px] text-zinc-500 block">
+                                      ≈ {metersToYards(item.challanMeters).toFixed(1)}yd
+                                    </span>
+                                  </>
+                                )}
+                                {pcs > 0 && (
+                                  <span className="font-semibold text-emerald-700 block">
+                                    {pcs.toLocaleString()} pcs
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
 
                         <div>
                           <span className="text-[9px] uppercase text-zinc-400 block font-sans">Measured</span>
-                          <span className="font-bold text-zinc-950">{item.measuredMeters.toFixed(2)}m</span>
-                          <span className="text-[10px] text-zinc-500 block">
-                            ≈ {metersToYards(item.measuredMeters).toFixed(1)}yd
-                          </span>
+                          {(() => {
+                            const pcs = (item.items || [])
+                              .filter((it: any) => it.unit === "PIECES")
+                              .reduce((s: number, it: any) => s + Number(it.measuredQty || 0), 0);
+                            return (
+                              <>
+                                {(item.measuredMeters > 0 || pcs === 0) && (
+                                  <>
+                                    <span className="font-bold text-zinc-950">{item.measuredMeters.toFixed(2)}m</span>
+                                    <span className="text-[10px] text-zinc-500 block">
+                                      ≈ {metersToYards(item.measuredMeters).toFixed(1)}yd
+                                    </span>
+                                  </>
+                                )}
+                                {pcs > 0 && (
+                                  <span className="font-bold text-emerald-700 block">
+                                    {pcs.toLocaleString()} pcs
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
 

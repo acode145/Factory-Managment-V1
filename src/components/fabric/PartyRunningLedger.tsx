@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { metersToYards, yardsToMeters } from "@/lib/units";
 import { formatPakistanDate } from "@/lib/dateUtils";
+import { downloadLedgerPdf } from "@/lib/pdfExport";
 
 export interface LedgerEntry {
   id: string;
@@ -69,6 +70,8 @@ export default function PartyRunningLedger({
   const [selectedChallan, setSelectedChallan] = useState<string>("ALL");
   const [selectedLot, setSelectedLot] = useState<string>("ALL");
   const [continuousUnit, setContinuousUnit] = useState<"METERS" | "YARDS">("METERS");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const partyEntries = entries.filter((e) => e.partyId === selectedPartyId);
   const currentParty = parties.find((p) => p.id === selectedPartyId);
@@ -145,13 +148,35 @@ export default function PartyRunningLedger({
     return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
   });
 
-  // Separate entries into Continuous Fabric vs Cut Pieces
-  const continuousEntries = filteredEntries.filter(
-    (e) => (e.itemCategory || "CONTINUOUS") !== "PIECES"
-  );
-  const piecesEntries = filteredEntries.filter(
-    (e) => e.itemCategory === "PIECES"
-  );
+  if (dateFrom || dateTo) {
+    filteredEntries = filteredEntries.filter((e) => {
+      const d = new Date(e.timestamp).toISOString().slice(0, 10);
+      if (dateFrom && d < dateFrom) return false;
+      if (dateTo && d > dateTo) return false;
+      return true;
+    });
+  }
+
+  // Separate entries into Continuous Fabric vs Cut Pieces & recompute running balances chronologically
+  const continuousEntries = (() => {
+    const list = filteredEntries.filter((e) => (e.itemCategory || "CONTINUOUS") !== "PIECES");
+    let bal = 0;
+    const chrono = [...list].reverse().map((e) => {
+      bal = Number((bal + Number(e.creditMeters || 0) - Number(e.debitMeters || 0) - Number(e.shrinkageMeters || 0)).toFixed(2));
+      return { ...e, runningBalance: bal };
+    });
+    return chrono.reverse();
+  })();
+
+  const piecesEntries = (() => {
+    const list = filteredEntries.filter((e) => e.itemCategory === "PIECES");
+    let bal = 0;
+    const chrono = [...list].reverse().map((e) => {
+      bal = bal + (e.creditPieces || 0) - (e.debitPieces || 0) - (e.shortagePieces || 0);
+      return { ...e, runningPieces: bal };
+    });
+    return chrono.reverse();
+  })();
 
   // 1. Total Deposited
   const contDeposited = continuousEntries
@@ -311,13 +336,122 @@ export default function PartyRunningLedger({
             </div>
           )}
 
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            title="From Date"
+            className="h-10 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg text-zinc-900"
+          />
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            title="To Date"
+            className="h-10 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg text-zinc-900"
+          />
           <button
             type="button"
-            onClick={handlePrint}
-            className="h-10 px-3 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-medium rounded-lg border border-zinc-300 flex items-center gap-1.5 cursor-pointer"
+            onClick={() => {
+              const fmtCont = (m: number) =>
+                `${m.toFixed(2)} m (${metersToYards(m).toFixed(1)} yd)`;
+              const sections = [];
+              if (continuousEntries.length > 0) {
+                sections.push({
+                  title: "Continuous Fabric Ledger (Meters / Yards)",
+                  headers: ["Date", "Challan", "Type", "Reference", "Fabric", "In (+)", "Out (-)", "Shortage", "Balance"],
+                  rows: continuousEntries.map((e) => {
+                    const inV = Number(e.creditMeters || 0);
+                    const outV = Number(e.debitMeters || 0);
+                    const shV = Number(e.shrinkageMeters || 0);
+                    const balV = Number(e.runningBalance || 0);
+                    return [
+                      formatPakistanDate(e.timestamp),
+                      e.partyChallanNo ? `#${e.partyChallanNo}` : "—",
+                      e.movementType,
+                      e.referenceNumber || "—",
+                      e.fabricDescription || "—",
+                      inV > 0 ? `+${fmtCont(inV)}` : "—",
+                      outV > 0 ? `-${fmtCont(outV)}` : "—",
+                      shV > 0 ? `-${fmtCont(shV)}` : "—",
+                      fmtCont(balV),
+                    ];
+                  }),
+                  rightAlignCols: [5, 6, 7, 8],
+                });
+              }
+              if (piecesEntries.length > 0) {
+                sections.push({
+                  title: "Cut Pieces Ledger (pcs)",
+                  headers: ["Date", "Challan", "Type", "Reference", "Fabric", "In (+)", "Out (-)", "Shortage", "Balance"],
+                  rows: piecesEntries.map((e) => {
+                    const inV = e.creditPieces || 0;
+                    const outV = e.debitPieces || 0;
+                    const shV = e.shortagePieces || 0;
+                    const balV = e.runningPieces || 0;
+                    return [
+                      formatPakistanDate(e.timestamp),
+                      e.partyChallanNo ? `#${e.partyChallanNo}` : "—",
+                      e.movementType,
+                      e.referenceNumber || "—",
+                      e.fabricDescription || "—",
+                      inV > 0 ? `+${inV} pcs` : "—",
+                      outV > 0 ? `-${outV} pcs` : "—",
+                      shV > 0 ? `-${shV} pcs` : "—",
+                      `${balV} pcs`,
+                    ];
+                  }),
+                  rightAlignCols: [5, 6, 7, 8],
+                });
+              }
+              downloadLedgerPdf({
+                title: `Party Running Ledger — ${currentParty?.name || "Client"}`,
+                subtitle: `${selectedChallan === "ALL" ? "All Challans" : `Challan #${selectedChallan}`} • ${filteredEntries.length} entries`,
+                filters: [
+                  `Party: ${currentParty?.name || "—"} (${currentParty?.code || ""})`,
+                  ...(dateFrom || dateTo ? [`Date: ${dateFrom || "Start"} to ${dateTo || "Today"}`] : []),
+                ],
+                sections,
+                filename: `party-ledger-${currentParty?.code || "statement"}-${new Date().toISOString().slice(0, 10)}.pdf`,
+              });
+            }}
+            className="h-10 px-3 text-xs font-semibold bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 rounded-lg cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Print Statement</span>
+            Download PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const headers = ["Date", "Challan", "Category", "Type", "Reference", "Fabric", "In", "Out", "Shortage", "Balance"];
+              const csv = [
+                headers.join(","),
+                ...filteredEntries.map((e) => {
+                  const isPcs = e.itemCategory === "PIECES";
+                  return [
+                    new Date(e.timestamp).toISOString().slice(0, 10),
+                    `"${(e.partyChallanNo || "").replace(/"/g, '""')}"`,
+                    e.itemCategory || "CONTINUOUS",
+                    e.movementType,
+                    `"${(e.referenceNumber || "").replace(/"/g, '""')}"`,
+                    `"${(e.fabricDescription || "").replace(/"/g, '""')}"`,
+                    isPcs ? e.creditPieces || 0 : e.creditMeters || 0,
+                    isPcs ? e.debitPieces || 0 : e.debitMeters || 0,
+                    isPcs ? e.shortagePieces || 0 : e.shrinkageMeters || 0,
+                    isPcs ? e.runningPieces || 0 : e.runningBalance || 0,
+                  ].join(",");
+                }),
+              ].join("\n");
+              const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `party-ledger-${currentParty?.code || "export"}-${new Date().toISOString().slice(0, 10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="h-10 px-3 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg cursor-pointer"
+          >
+            Export CSV
           </button>
         </div>
       </div>

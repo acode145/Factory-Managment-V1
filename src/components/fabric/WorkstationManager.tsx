@@ -14,6 +14,7 @@ import {
 } from "@/lib/workstations";
 import DatePicker from "@/components/ui/DatePicker";
 import { formatPakistanDate, getPakistanTodayIso } from "@/lib/dateUtils";
+import { downloadLedgerPdf } from "@/lib/pdfExport";
 import {
   GitFork,
   ArrowRight,
@@ -189,6 +190,8 @@ export default function WorkstationManager({
   const [ledgerPartyFilter, setLedgerPartyFilter] = useState<string>("ALL");
   const [ledgerUnitFilter, setLedgerUnitFilter] = useState<"CONTINUOUS" | "PIECES">("CONTINUOUS");
   const [ledgerSearch, setLedgerSearch] = useState("");
+  const [ledgerDateFrom, setLedgerDateFrom] = useState("");
+  const [ledgerDateTo, setLedgerDateTo] = useState("");
 
   // Cutting Transformation mode state (performed directly in STORE)
   const [isCuttingMode, setIsCuttingMode] = useState(true);
@@ -724,8 +727,15 @@ export default function WorkstationManager({
       };
     });
 
-    return withBalance.reverse();
-  }, [ledgerEntries, safeTransfers, batches, safeParties, ledgerPartyFilter, ledgerUnitFilter, ledgerSearch]);
+    const dateFiltered = withBalance.filter((e: any) => {
+      const d = new Date(e.timestamp).toISOString().slice(0, 10);
+      if (ledgerDateFrom && d < ledgerDateFrom) return false;
+      if (ledgerDateTo && d > ledgerDateTo) return false;
+      return true;
+    });
+
+    return dateFiltered.reverse();
+  }, [ledgerEntries, safeTransfers, batches, safeParties, ledgerPartyFilter, ledgerUnitFilter, ledgerSearch, ledgerDateFrom, ledgerDateTo]);
 
   return (
     <div className="space-y-6">
@@ -1475,6 +1485,90 @@ export default function WorkstationManager({
               placeholder="Search challan, type, desc..."
               className="h-8 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg text-zinc-900 w-44"
             />
+
+            <input
+              type="date"
+              value={ledgerDateFrom}
+              onChange={(e) => setLedgerDateFrom(e.target.value)}
+              title="From Date"
+              className="h-8 px-2 text-xs bg-white border border-zinc-300 rounded-lg text-zinc-900"
+            />
+            <input
+              type="date"
+              value={ledgerDateTo}
+              onChange={(e) => setLedgerDateTo(e.target.value)}
+              title="To Date"
+              className="h-8 px-2 text-xs bg-white border border-zinc-300 rounded-lg text-zinc-900"
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                const unitLabel = ledgerUnitFilter === "PIECES" ? "pcs" : "m";
+                const partyLabel =
+                  ledgerPartyFilter === "ALL"
+                    ? "All Parties"
+                    : safeParties.find((p) => p.id === ledgerPartyFilter)?.name || "Party";
+                downloadLedgerPdf({
+                  title: "Store Ledger Statement (In / Out & Running Balance)",
+                  subtitle: `${ledgerUnitFilter === "PIECES" ? "Pieces (pcs)" : "Meters / Yards"} • ${storeLedgerRows.length} entries`,
+                  filters: [
+                    `Party: ${partyLabel}`,
+                    ...(ledgerDateFrom || ledgerDateTo
+                      ? [`Date: ${ledgerDateFrom || "Start"} to ${ledgerDateTo || "Today"}`]
+                      : []),
+                  ],
+                  headers: ["Date", "Party", "Challan", "Type & Description", "In (+)", "Out (-)", "Shortage", "Balance"],
+                  rows: storeLedgerRows.map((r: any) => [
+                    formatPakistanDate(r.timestamp),
+                    r.partyName || "",
+                    r.partyChallanNo ? `#${r.partyChallanNo}` : "—",
+                    `${r.entryType}: ${r.description}`,
+                    r.inQty > 0 ? `+${ledgerUnitFilter === "PIECES" ? r.inQty : r.inQty.toFixed(2)} ${unitLabel}` : "—",
+                    r.outQty > 0 ? `-${ledgerUnitFilter === "PIECES" ? r.outQty : r.outQty.toFixed(2)} ${unitLabel}` : "—",
+                    r.shortageQty > 0 ? `-${ledgerUnitFilter === "PIECES" ? r.shortageQty : r.shortageQty.toFixed(2)} ${unitLabel}` : "—",
+                    `${ledgerUnitFilter === "PIECES" ? r.runningBalance : r.runningBalance.toFixed(2)} ${unitLabel}`,
+                  ]),
+                  rightAlignCols: [4, 5, 6, 7],
+                  filename: `store-ledger-${new Date().toISOString().slice(0, 10)}.pdf`,
+                });
+              }}
+              className="h-8 px-2.5 text-xs font-semibold bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 rounded-lg cursor-pointer"
+            >
+              Download PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const headers = ["Date", "Party", "Challan", "Type", "Description", "In", "Out", "Shortage", "Running Balance"];
+                const csv = [
+                  headers.join(","),
+                  ...storeLedgerRows.map((r: any) =>
+                    [
+                      formatPakistanDate(r.timestamp),
+                      `"${(r.partyName || "").replace(/"/g, '""')}"`,
+                      `"${(r.partyChallanNo || "").replace(/"/g, '""')}"`,
+                      r.entryType,
+                      `"${(r.description || "").replace(/"/g, '""')}"`,
+                      r.inQty,
+                      r.outQty,
+                      r.shortageQty || 0,
+                      r.runningBalance,
+                    ].join(",")
+                  ),
+                ].join("\n");
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `store-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="h-8 px-2.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg cursor-pointer"
+            >
+              Export CSV
+            </button>
           </div>
         </div>
 
