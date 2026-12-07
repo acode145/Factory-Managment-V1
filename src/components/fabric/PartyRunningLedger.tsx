@@ -494,13 +494,12 @@ export default function PartyRunningLedger({
         </div>
 
         {/* Desktop View Table for Continuous Fabric */}
-        <div className="hidden md:block overflow-x-auto border border-zinc-200 rounded-xl">
+        <div className="hidden sm:block overflow-x-auto border border-zinc-200 rounded-xl">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-zinc-200 text-zinc-500 uppercase tracking-wider text-[10px] font-mono bg-zinc-50/70">
                 <th className="py-2.5 px-3">Date</th>
-                <th className="py-2.5 px-3">Reference #</th>
-                <th className="py-2.5 px-3">Challan & Lot #</th>
+                <th className="py-2.5 px-3">Ref / Challan / Lot</th>
                 <th className="py-2.5 px-3">Fabric & Details</th>
                 <th className="py-2.5 px-3 text-right">Inward (+)</th>
                 <th className="py-2.5 px-3 text-right">Outward / Delivery (-)</th>
@@ -517,7 +516,7 @@ export default function PartyRunningLedger({
             <tbody className="divide-y divide-zinc-100 font-mono">
               {continuousEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-zinc-400">
+                  <td colSpan={7} className="py-8 text-center text-zinc-400">
                     No continuous fabric transactions recorded yet for this selection.
                   </td>
                 </tr>
@@ -558,17 +557,13 @@ export default function PartyRunningLedger({
                       <td className="py-2.5 px-3 text-zinc-500 whitespace-nowrap">
                         {formatPakistanDate(entry.timestamp)}
                       </td>
-                      <td className="py-2.5 px-3 font-bold text-zinc-900 whitespace-nowrap">
-                        {entry.referenceNumber}
-                      </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="flex flex-col gap-1 items-start">
-                          {entry.partyChallanNo ? (
+                          <span className="font-bold text-zinc-900">{entry.referenceNumber}</span>
+                          {entry.partyChallanNo && (
                             <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200 font-semibold text-[11px] font-mono">
                               #{entry.partyChallanNo}
                             </span>
-                          ) : (
-                            <span className="text-zinc-300">—</span>
                           )}
                           {entry.lotNumber && (
                             <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[10px] font-mono flex items-center gap-1">
@@ -664,7 +659,7 @@ export default function PartyRunningLedger({
         </div>
 
         {/* Desktop View Table for Cut Pieces */}
-        <div className="hidden md:block overflow-x-auto border border-zinc-200 rounded-xl">
+        <div className="hidden sm:block overflow-x-auto border border-zinc-200 rounded-xl">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-zinc-200 text-zinc-500 uppercase tracking-wider text-[10px] font-mono bg-zinc-50/70">
@@ -687,7 +682,7 @@ export default function PartyRunningLedger({
             <tbody className="divide-y divide-zinc-100 font-mono">
               {piecesEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-zinc-400">
+                  <td colSpan={7} className="py-8 text-center text-zinc-400">
                     No cut piece transactions recorded yet for this selection.
                   </td>
                 </tr>
@@ -707,17 +702,13 @@ export default function PartyRunningLedger({
                       <td className="py-2.5 px-3 text-zinc-500 whitespace-nowrap">
                         {formatPakistanDate(entry.timestamp)}
                       </td>
-                      <td className="py-2.5 px-3 font-bold text-zinc-900 whitespace-nowrap">
-                        {entry.referenceNumber}
-                      </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="flex flex-col gap-1 items-start">
-                          {entry.partyChallanNo ? (
+                          <span className="font-bold text-zinc-900">{entry.referenceNumber}</span>
+                          {entry.partyChallanNo && (
                             <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200 font-semibold text-[11px] font-mono">
                               #{entry.partyChallanNo}
                             </span>
-                          ) : (
-                            <span className="text-zinc-300">—</span>
                           )}
                           {entry.lotNumber && (
                             <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[10px] font-mono flex items-center gap-1">
@@ -784,7 +775,7 @@ export default function PartyRunningLedger({
       </div>
 
       {/* MOBILE COMBINED VIEW (< 768px) */}
-      <div className="block md:hidden space-y-3 pt-2">
+      <div className="block sm:hidden space-y-3 pt-2">
         <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 font-mono">
           Mobile Ledger Stream ({filteredEntries.length})
         </h4>

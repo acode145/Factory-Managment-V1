@@ -186,12 +186,15 @@ export default function WorkstationManager({
   const [transferDate, setTransferDate] = useState(() => getPakistanTodayIso());
   const [searchLog, setSearchLog] = useState("");
   const [logDeptFilter, setLogDeptFilter] = useState<string>("ALL");
-  const [view, setView] = useState<"form" | "ledger" | "history">("form");
+  const [view, setView] = useState<"form" | "ledger" | "history" | "summary">("form");
   const [ledgerPartyFilter, setLedgerPartyFilter] = useState<string>("ALL");
   const [ledgerUnitFilter, setLedgerUnitFilter] = useState<"CONTINUOUS" | "PIECES">("CONTINUOUS");
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [ledgerDateFrom, setLedgerDateFrom] = useState("");
   const [ledgerDateTo, setLedgerDateTo] = useState("");
+  const [summaryUnitFilter, setSummaryUnitFilter] = useState<"CONTINUOUS" | "PIECES">("CONTINUOUS");
+  const [summaryDateFrom, setSummaryDateFrom] = useState("");
+  const [summaryDateTo, setSummaryDateTo] = useState("");
 
   // Cutting Transformation mode state (performed directly in STORE)
   const [isCuttingMode, setIsCuttingMode] = useState(true);
@@ -737,6 +740,92 @@ export default function WorkstationManager({
     return dateFiltered.reverse();
   }, [ledgerEntries, safeTransfers, batches, safeParties, ledgerPartyFilter, ledgerUnitFilter, ledgerSearch, ledgerDateFrom, ledgerDateTo]);
 
+  const partySummaryRows = useMemo(() => {
+    const allMovements = [
+      ...(Array.isArray(ledgerEntries) ? ledgerEntries : []).map((e: any) => ({
+        partyId: e.partyId,
+        itemCategory: e.itemCategory || "CONTINUOUS",
+        entryType: e.movementType || e.entryType || "LEDGER",
+        inQty:
+          (e.itemCategory || "CONTINUOUS") === "PIECES"
+            ? Number(e.creditPieces || 0)
+            : Number(e.creditMeters || 0),
+        outQty:
+          (e.itemCategory || "CONTINUOUS") === "PIECES"
+            ? Number(e.debitPieces || 0)
+            : Number(e.debitMeters || 0),
+        timestamp: e.timestamp || e.createdAt,
+      })),
+      ...safeTransfers
+        .filter(
+          (t: any) =>
+            t &&
+            t.status === "ACCEPTED" &&
+            !t.isCuttingTransformation &&
+            t.fromDepartment !== t.toDepartment &&
+            (t.fromDepartment === "STORE" || t.toDepartment === "STORE")
+        )
+        .map((t: any) => {
+          const isPieces = t.unit === "PIECES";
+          const rawQty = Number(t.quantity || 0);
+          const qty = isPieces ? rawQty : t.unit === "YARDS" ? Number((rawQty * 0.9144).toFixed(2)) : rawQty;
+          const isInboundToStore = t.toDepartment === "STORE";
+          return {
+            partyId: t.partyId,
+            itemCategory: isPieces ? "PIECES" : "CONTINUOUS",
+            entryType: isInboundToStore ? "DEPT_RETURN" : "DEPT_TRANSFER",
+            inQty: isInboundToStore ? qty : 0,
+            outQty: isInboundToStore ? 0 : qty,
+            timestamp: t.transferDate || t.createdAt,
+          };
+        }),
+    ];
+
+    return safeParties.map((p) => {
+      const rows = allMovements.filter((m) => m.partyId === p.id && m.itemCategory === summaryUnitFilter);
+      let opening = 0;
+      let partyIn = 0;
+      let partyOut = 0;
+      let embOut = 0;
+      let embIn = 0;
+      let outsourceOut = 0;
+      let outsourceIn = 0;
+
+      for (const r of rows) {
+        const d = new Date(r.timestamp).toISOString().slice(0, 10);
+        if (summaryDateFrom && d < summaryDateFrom) {
+          opening += r.inQty - r.outQty;
+          continue;
+        }
+        if (summaryDateTo && d > summaryDateTo) continue;
+
+        if (r.entryType === "DEPT_TRANSFER") embOut += r.outQty;
+        else if (r.entryType === "DEPT_RETURN") embIn += r.inQty;
+        else if (r.entryType === "OUTWARD_TO_VENDOR" || r.entryType === "OUTSOURCE_OUT") outsourceOut += r.outQty;
+        else if (r.entryType === "INWARD_FROM_VENDOR" || r.entryType === "OUTSOURCE_RETURN") outsourceIn += r.inQty;
+        else {
+          partyIn += r.inQty;
+          partyOut += r.outQty;
+        }
+      }
+
+      const balance = Number((opening + partyIn - partyOut - embOut + embIn - outsourceOut + outsourceIn).toFixed(2));
+      return {
+        id: p.id,
+        name: p.name,
+        code: p.code,
+        opening: Number(opening.toFixed(2)),
+        partyIn: Number(partyIn.toFixed(2)),
+        partyOut: Number(partyOut.toFixed(2)),
+        embOut: Number(embOut.toFixed(2)),
+        embIn: Number(embIn.toFixed(2)),
+        outsourceOut: Number(outsourceOut.toFixed(2)),
+        outsourceIn: Number(outsourceIn.toFixed(2)),
+        balance,
+      };
+    });
+  }, [ledgerEntries, safeTransfers, safeParties, summaryUnitFilter, summaryDateFrom, summaryDateTo]);
+
   return (
     <div className="space-y-6">
       {/* Sub-navigation bar */}
@@ -779,6 +868,19 @@ export default function WorkstationManager({
           >
             <Clock className="w-3.5 h-3.5" />
             <span>Handover History ({filteredLog.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setView("summary")}
+            className={`px-3.5 py-1.5 rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
+              view === "summary"
+                ? "bg-white text-zinc-950 shadow-xs"
+                : "text-zinc-600 hover:text-zinc-950"
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Party Summary Report</span>
           </button>
         </div>
       </div>
@@ -1929,6 +2031,171 @@ export default function WorkstationManager({
               </div>
             ))
           )}
+        </div>
+      </div>
+      )}
+      {/* 4. PARTY SUMMARY REPORT */}
+      {view === "summary" && (
+      <div className="bg-white border border-zinc-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-col gap-3 pb-3 border-b border-zinc-100">
+          <h3 className="text-sm font-bold text-zinc-950">Party Summary Report (Store)</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex p-0.5 bg-zinc-100 rounded-lg text-xs font-semibold border border-zinc-200">
+              <button
+                type="button"
+                onClick={() => setSummaryUnitFilter("CONTINUOUS")}
+                className={`px-2.5 py-1 rounded-md cursor-pointer ${
+                  summaryUnitFilter === "CONTINUOUS" ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-600"
+                }`}
+              >
+                Meters / Yards
+              </button>
+              <button
+                type="button"
+                onClick={() => setSummaryUnitFilter("PIECES")}
+                className={`px-2.5 py-1 rounded-md cursor-pointer ${
+                  summaryUnitFilter === "PIECES" ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-600"
+                }`}
+              >
+                Pieces (pcs)
+              </button>
+            </div>
+
+            <input
+              type="date"
+              value={summaryDateFrom}
+              onChange={(e) => setSummaryDateFrom(e.target.value)}
+              title="From Date"
+              className="h-8 px-2 text-xs bg-white border border-zinc-300 rounded-lg text-zinc-900"
+            />
+            <input
+              type="date"
+              value={summaryDateTo}
+              onChange={(e) => setSummaryDateTo(e.target.value)}
+              title="To Date"
+              className="h-8 px-2 text-xs bg-white border border-zinc-300 rounded-lg text-zinc-900"
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                const u = summaryUnitFilter === "PIECES" ? "pcs" : "m";
+                const fmt = (v: number, sign = "") => {
+                  const prefix = v > 0 ? sign : "";
+                  if (summaryUnitFilter === "PIECES") return `${prefix}${v} ${u}`;
+                  return `${prefix}${v.toFixed(2)} m\n(${(v * 1.0936133).toFixed(1)} yd)`;
+                };
+                downloadLedgerPdf({
+                  title: "Store Party Summary Report",
+                  subtitle: `${summaryUnitFilter === "PIECES" ? "Pieces (pcs)" : "Meters / Yards"} • ${partySummaryRows.length} parties`,
+                  filters:
+                    summaryDateFrom || summaryDateTo
+                      ? [`Date: ${summaryDateFrom || "Start"} to ${summaryDateTo || "Today"}`]
+                      : ["All Dates"],
+                  headers: ["Party", "Opening", "Party In", "Party Out", "Emb Out", "Emb In", "Outsrc Out", "Outsrc In", "Balance"],
+                  rows: partySummaryRows.map((r) => [
+                    `${r.name} (${r.code})`,
+                    fmt(r.opening),
+                    fmt(r.partyIn, "+"),
+                    fmt(r.partyOut, "-"),
+                    fmt(r.embOut, "-"),
+                    fmt(r.embIn, "+"),
+                    fmt(r.outsourceOut, "-"),
+                    fmt(r.outsourceIn, "+"),
+                    fmt(r.balance),
+                  ]),
+                  rightAlignCols: [1, 2, 3, 4, 5, 6, 7, 8],
+                  filename: `party-summary-report-${new Date().toISOString().slice(0, 10)}.pdf`,
+                });
+              }}
+              className="h-8 px-2.5 text-xs font-semibold bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 rounded-lg cursor-pointer"
+            >
+              Download PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const headers = ["Party", "Code", "Opening", "Party In", "Party Out", "Emb Out", "Emb In", "Outsource Out", "Outsource In", "Store Balance"];
+                const csv = [
+                  headers.join(","),
+                  ...partySummaryRows.map((r) =>
+                    [
+                      `"${r.name.replace(/"/g, '""')}"`,
+                      r.code,
+                      r.opening,
+                      r.partyIn,
+                      r.partyOut,
+                      r.embOut,
+                      r.embIn,
+                      r.outsourceOut,
+                      r.outsourceIn,
+                      r.balance,
+                    ].join(",")
+                  ),
+                ].join("\n");
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `party-summary-report-${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="h-8 px-2.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg cursor-pointer"
+            >
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr className="border-b border-zinc-200 text-[11px] font-mono uppercase text-zinc-500 bg-zinc-50">
+                <th className="py-2.5 px-3">Party</th>
+                <th className="py-2.5 px-3 text-right">Opening</th>
+                <th className="py-2.5 px-3 text-right text-emerald-700">Party In</th>
+                <th className="py-2.5 px-3 text-right text-rose-700">Party Out</th>
+                <th className="py-2.5 px-3 text-right text-rose-700">Emb Out</th>
+                <th className="py-2.5 px-3 text-right text-emerald-700">Emb In</th>
+                <th className="py-2.5 px-3 text-right text-rose-700">Outsrc Out</th>
+                <th className="py-2.5 px-3 text-right text-emerald-700">Outsrc In</th>
+                <th className="py-2.5 px-3 text-right">Store Balance</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100 font-mono">
+              {partySummaryRows.map((r) => {
+                const renderVal = (v: number, sign = "") => {
+                  const prefix = v > 0 ? sign : "";
+                  if (summaryUnitFilter === "PIECES") {
+                    return <span>{prefix}{v} pcs</span>;
+                  }
+                  return (
+                    <div>
+                      <div>{prefix}{v.toFixed(2)} m</div>
+                      <div className="text-[10px] text-zinc-400">≈ {(v * 1.0936133).toFixed(1)} yd</div>
+                    </div>
+                  );
+                };
+                return (
+                  <tr key={r.id} className="hover:bg-zinc-50/70">
+                    <td className="py-2.5 px-3 font-sans font-semibold text-zinc-900">
+                      {r.name} <span className="text-[11px] font-mono text-zinc-500">({r.code})</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-zinc-700">{renderVal(r.opening)}</td>
+                    <td className="py-2.5 px-3 text-right text-emerald-700">{renderVal(r.partyIn, "+")}</td>
+                    <td className="py-2.5 px-3 text-right text-rose-700">{renderVal(r.partyOut, "-")}</td>
+                    <td className="py-2.5 px-3 text-right text-rose-700">{renderVal(r.embOut, "-")}</td>
+                    <td className="py-2.5 px-3 text-right text-emerald-700">{renderVal(r.embIn, "+")}</td>
+                    <td className="py-2.5 px-3 text-right text-rose-700">{renderVal(r.outsourceOut, "-")}</td>
+                    <td className="py-2.5 px-3 text-right text-emerald-700">{renderVal(r.outsourceIn, "+")}</td>
+                    <td className="py-2.5 px-3 text-right font-bold text-zinc-950">{renderVal(r.balance)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
       )}

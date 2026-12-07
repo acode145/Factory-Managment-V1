@@ -6,6 +6,7 @@ import FabricInwardManager from "@/components/fabric/FabricInwardManager";
 import OutsourceBatchManager from "@/components/fabric/OutsourceBatchManager";
 import DeliveryChallanForm from "@/components/fabric/DeliveryChallanForm";
 import PartyRunningLedger from "@/components/fabric/PartyRunningLedger";
+import PartiesSummaryReport from "@/components/fabric/PartiesSummaryReport";
 import PartyManagement from "@/components/fabric/PartyManagement";
 import VendorManagement from "@/components/fabric/VendorManagement";
 import { getNextPartyCode } from "@/actions/party";
@@ -466,6 +467,18 @@ export default async function DashboardPage({
           </Link>
 
           <Link
+            href="/dashboard?tab=parties-summary"
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-colors ${
+              tab === "parties-summary"
+                ? "bg-zinc-900 text-white shadow-xs"
+                : "bg-white text-zinc-600 hover:text-zinc-950 border border-zinc-200"
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Parties Summary</span>
+          </Link>
+
+          <Link
             href="/dashboard?tab=workstations"
             className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-colors ${
               tab === "workstations"
@@ -558,6 +571,13 @@ export default async function DashboardPage({
             parties={partyBalances}
             entries={ledgerEntries}
             inwards={inwardList}
+          />
+        )}
+
+        {tab === "parties-summary" && (
+          <PartiesSummaryReport
+            parties={partyBalances}
+            entries={ledgerEntries}
           />
         )}
 
