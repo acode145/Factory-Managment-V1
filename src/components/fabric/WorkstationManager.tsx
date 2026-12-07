@@ -686,8 +686,26 @@ export default function WorkstationManager({
       return true;
     });
 
-    // Sort oldest -> newest to compute accurate running balance (IN before OUT on same timestamp)
+    // Sort oldest -> newest to compute accurate running balance (workflow order on same date)
+    const TYPE_ORDER: Record<string, number> = {
+      PARTY_INWARD: 1,
+      DEPT_TRANSFER: 2,
+      ADJUSTMENT: 3,
+      DEPT_RETURN: 4,
+      OUTWARD_TO_VENDOR: 5,
+      OUTSOURCE_OUT: 5,
+      INWARD_FROM_VENDOR: 6,
+      OUTSOURCE_RETURN: 6,
+      DELIVERY: 7,
+    };
+
     const chronological = [...filtered].sort((a: any, b: any) => {
+      const da = new Date(a.timestamp).toISOString().slice(0, 10);
+      const db = new Date(b.timestamp).toISOString().slice(0, 10);
+      if (da !== db) return da < db ? -1 : 1;
+      const oa = TYPE_ORDER[a.entryType] ?? 99;
+      const ob = TYPE_ORDER[b.entryType] ?? 99;
+      if (oa !== ob) return oa - ob;
       const ta = new Date(a.timestamp).getTime();
       const tb = new Date(b.timestamp).getTime();
       if (ta !== tb) return ta - tb;

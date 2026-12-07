@@ -472,6 +472,7 @@ export default function OutsourceBatchManager({
   const completedBatches = batches.filter((b) => b.status === "RECEIVED_COMPLETE");
   const [view, setView] = useState<"form" | "history" | "ledger">("form");
   const [ledgerPartyFilter, setLedgerPartyFilter] = useState<string>("ALL");
+  const [ledgerVendorFilter, setLedgerVendorFilter] = useState<string>("ALL");
   const [ledgerUnitFilter, setLedgerUnitFilter] = useState<"CONTINUOUS" | "PIECES">("CONTINUOUS");
   const [ledgerSearch, setLedgerSearch] = useState("");
 
@@ -487,6 +488,7 @@ export default function OutsourceBatchManager({
         rawRows.push({
           id: `out-${b.id}`,
           partyId: b.partyId,
+          vendorId: b.vendorId,
           partyName: b.party?.name || "Unknown Party",
           partyChallanNo: b.inward?.partyChallanNo || null,
           itemCategory: isPieces ? "PIECES" : "CONTINUOUS",
@@ -503,6 +505,7 @@ export default function OutsourceBatchManager({
           rawRows.push({
             id: `ret-${r.id}`,
             partyId: b.partyId,
+            vendorId: b.vendorId,
             partyName: b.party?.name || "Unknown Party",
             partyChallanNo: b.inward?.partyChallanNo || null,
             itemCategory: isPieces ? "PIECES" : "CONTINUOUS",
@@ -519,6 +522,7 @@ export default function OutsourceBatchManager({
     const filtered = rawRows.filter((row) => {
       if (row.itemCategory !== ledgerUnitFilter) return false;
       if (ledgerPartyFilter !== "ALL" && row.partyId !== ledgerPartyFilter) return false;
+      if (ledgerVendorFilter !== "ALL" && row.vendorId !== ledgerVendorFilter) return false;
       if (q) {
         const pName = row.partyName.toLowerCase();
         const challan = (row.partyChallanNo || "").toLowerCase();
@@ -547,7 +551,7 @@ export default function OutsourceBatchManager({
     });
 
     return withBalance.reverse();
-  }, [batches, ledgerPartyFilter, ledgerUnitFilter, ledgerSearch]);
+  }, [batches, ledgerPartyFilter, ledgerVendorFilter, ledgerUnitFilter, ledgerSearch]);
 
   return (
     <div className="space-y-6">
@@ -1347,6 +1351,19 @@ export default function OutsourceBatchManager({
               {parties.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} ({p.code})
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={ledgerVendorFilter}
+              onChange={(e) => setLedgerVendorFilter(e.target.value)}
+              className="h-8 px-2.5 text-xs bg-white border border-zinc-300 rounded-lg text-zinc-900"
+            >
+              <option value="ALL">All Vendors</option>
+              {vendors.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name} ({v.code})
                 </option>
               ))}
             </select>

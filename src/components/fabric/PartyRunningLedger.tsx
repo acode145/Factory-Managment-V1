@@ -125,6 +125,26 @@ export default function PartyRunningLedger({
     filteredEntries = filteredEntries.filter((e) => e.inwardItemId === selectedLot);
   }
 
+  // Sort newest -> oldest for display (workflow order on same date: PARTY_INWARD at bottom, DELIVERY at top)
+  const LEDGER_TYPE_ORDER: Record<string, number> = {
+    PARTY_INWARD: 1,
+    INWARD_SURPLUS: 1,
+    ADJUSTMENT: 2,
+    OUTWARD_TO_VENDOR: 3,
+    INWARD_FROM_VENDOR: 4,
+    DELIVERY: 5,
+    DELIVERY_TO_PARTY: 5,
+  };
+  filteredEntries = [...filteredEntries].sort((a, b) => {
+    const da = new Date(a.timestamp).toISOString().slice(0, 10);
+    const db = new Date(b.timestamp).toISOString().slice(0, 10);
+    if (da !== db) return db < da ? -1 : 1;
+    const oa = LEDGER_TYPE_ORDER[a.movementType] ?? 99;
+    const ob = LEDGER_TYPE_ORDER[b.movementType] ?? 99;
+    if (oa !== ob) return ob - oa;
+    return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+  });
+
   // Separate entries into Continuous Fabric vs Cut Pieces
   const continuousEntries = filteredEntries.filter(
     (e) => (e.itemCategory || "CONTINUOUS") !== "PIECES"
