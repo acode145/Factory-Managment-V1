@@ -256,138 +256,7 @@ export default function WorkstationManager({
   // Active outsource batches tracking for selected inward or lot item
   const activeOutsourceBatches = useMemo(() => {
     if (!selectedInwardId && !selectedInwardItemId) return [];
-    const storeLedgerRows = useMemo(() => {
-    const partyMap = new Map(safeParties.map((p) => [p.id, p]));
-    const q = ledgerSearch.toLowerCase().trim();
-
-    const normalizedLedger = (Array.isArray(ledgerEntries) ? ledgerEntries : []).map((e: any) => ({
-      id: `ledger-${e.id}`,
-      partyId: e.partyId,
-      partyChallanNo: e.partyChallanNo,
-      itemCategory: e.itemCategory || "CONTINUOUS",
-      entryType: e.movementType || e.entryType || "LEDGER",
-      description:
-        e.description ||
-        [e.referenceNumber, e.fabricDescription, e.remarks].filter(Boolean).join(" — ") ||
-        "—",
-      inQty:
-        (e.itemCategory || "CONTINUOUS") === "PIECES"
-          ? Number(e.creditPieces || 0)
-          : Number(e.creditMeters || 0),
-      outQty:
-        (e.itemCategory || "CONTINUOUS") === "PIECES"
-          ? Number(e.debitPieces || 0)
-          : Number(e.debitMeters || 0),
-      timestamp: e.timestamp || e.createdAt,
-    }));
-
-    // Include internal department transfers involving STORE (e.g. STORE <-> EMBROIDERY)
-    const normalizedTransfers = safeTransfers
-      .filter(
-        (t: any) =>
-          t &&
-          t.status === "ACCEPTED" &&
-          !t.isCuttingTransformation &&
-          t.fromDepartment !== t.toDepartment &&
-          (t.fromDepartment === "STORE" || t.toDepartment === "STORE")
-      )
-      .map((t: any) => {
-        const isPieces = t.unit === "PIECES";
-        const rawQty = Number(t.quantity || 0);
-        const qty = isPieces ? rawQty : t.unit === "YARDS" ? Number((rawQty * 0.9144).toFixed(2)) : rawQty;
-        const isInboundToStore = t.toDepartment === "STORE";
-        return {
-          id: `trf-${t.id}`,
-          partyId: t.partyId,
-          partyChallanNo: t.inward?.partyChallanNo || null,
-          itemCategory: isPieces ? "PIECES" : "CONTINUOUS",
-          entryType: isInboundToStore ? "DEPT_RETURN" : "DEPT_TRANSFER",
-          description: `${t.transferNumber}: ${t.fromDepartment} → ${t.toDepartment} (${t.fabricDescription})`,
-          inQty: isInboundToStore ? qty : 0,
-          outQty: isInboundToStore ? 0 : qty,
-          timestamp: t.transferDate || t.createdAt,
-        };
-      });
-
-    // Include outsource vendor dispatches & returns (deduplicated against ledgerEntries by OGP number)
-    const ledgerRefs = new Set(
-      (Array.isArray(ledgerEntries) ? ledgerEntries : [])
-        .map((e: any) => e?.referenceNumber)
-        .filter(Boolean)
-    );
-
-    const normalizedBatches: any[] = [];
-    for (const b of Array.isArray(batches) ? batches : []) {
-      if (!b || ledgerRefs.has(b.ogpNumber)) continue;
-      const isPieces = b.unit === "PIECES" || b.itemCategory === "PIECES";
-      const sentQty = Number(b.sentMeters || 0);
-      if (sentQty > 0) {
-        normalizedBatches.push({
-          id: `batch-out-${b.id}`,
-          partyId: b.partyId,
-          partyChallanNo: b.inward?.partyChallanNo || null,
-          itemCategory: isPieces ? "PIECES" : "CONTINUOUS",
-          entryType: "OUTSOURCE_OUT",
-          description: `${b.ogpNumber}: Sent to ${b.vendor?.name || "Vendor"} (${b.processType || "Outsource"})`,
-          inQty: 0,
-          outQty: sentQty,
-          timestamp: b.sentDate || b.createdAt,
-        });
-      }
-      for (const r of Array.isArray(b.returns) ? b.returns : []) {
-        const retQty = Number(r.receivedMeters ?? r.metersReceived ?? 0);
-        if (retQty > 0) {
-          normalizedBatches.push({
-            id: `batch-ret-${r.id}`,
-            partyId: b.partyId,
-            partyChallanNo: b.inward?.partyChallanNo || null,
-            itemCategory: isPieces ? "PIECES" : "CONTINUOUS",
-            entryType: "OUTSOURCE_RETURN",
-            description: `${b.ogpNumber}: Returned from ${b.vendor?.name || "Vendor"}`,
-            inQty: retQty,
-            outQty: 0,
-            timestamp: r.returnDate || r.createdAt,
-          });
-        }
-      }
-    }
-
-    const filtered = [...normalizedLedger, ...normalizedTransfers, ...normalizedBatches].filter((e: any) => {
-      if (e.itemCategory !== ledgerUnitFilter) return false;
-      if (ledgerPartyFilter !== "ALL" && e.partyId !== ledgerPartyFilter) return false;
-      if (q) {
-        const pName = (partyMap.get(e.partyId)?.name || "").toLowerCase();
-        const challan = (e.partyChallanNo || "").toLowerCase();
-        const desc = (e.description || "").toLowerCase();
-        const type = (e.entryType || "").toLowerCase();
-        if (!pName.includes(q) && !challan.includes(q) && !desc.includes(q) && !type.includes(q)) {
-          return false;
-        }
-      }
-      return true;
-    });
-
-    // Sort oldest -> newest to compute accurate running balance
-    const chronological = [...filtered].sort((a: any, b: any) => {
-      const ta = new Date(a.timestamp).getTime();
-      const tb = new Date(b.timestamp).getTime();
-      return ta - tb;
-    });
-
-    let running = 0;
-    const withBalance = chronological.map((e: any) => {
-      running = Number((running + e.inQty - e.outQty).toFixed(2));
-      return {
-        ...e,
-        partyName: partyMap.get(e.partyId)?.name || "Unknown Party",
-        runningBalance: running,
-      };
-    });
-
-    return withBalance.reverse();
-  }, [ledgerEntries, safeTransfers, batches, safeParties, ledgerPartyFilter, ledgerUnitFilter, ledgerSearch]);
-
-  return (batches || []).filter((b: any) => {
+    return (batches || []).filter((b: any) => {
       if (b.status !== "WITH_VENDOR" && b.status !== "RECEIVED_PARTIAL") return false;
       if (selectedInwardItemId && b.inwardItemId) {
         return b.inwardItemId === selectedInwardItemId;
@@ -717,6 +586,10 @@ export default function WorkstationManager({
         (e.itemCategory || "CONTINUOUS") === "PIECES"
           ? Number(e.debitPieces || 0)
           : Number(e.debitMeters || 0),
+      shortageQty:
+        (e.itemCategory || "CONTINUOUS") === "PIECES"
+          ? Number(e.shrinkagePieces || 0)
+          : Number(e.shrinkageMeters || 0),
       timestamp: e.timestamp || e.createdAt,
     }));
 
@@ -744,6 +617,7 @@ export default function WorkstationManager({
           description: `${t.transferNumber}: ${t.fromDepartment} → ${t.toDepartment} (${t.fabricDescription})`,
           inQty: isInboundToStore ? qty : 0,
           outQty: isInboundToStore ? 0 : qty,
+          shortageQty: 0,
           timestamp: t.transferDate || t.createdAt,
         };
       });
@@ -1591,6 +1465,7 @@ export default function WorkstationManager({
                   <th className="py-2.5 px-3">Type & Description</th>
                   <th className="py-2.5 px-3 text-right text-emerald-700">In (+)</th>
                   <th className="py-2.5 px-3 text-right text-rose-700">Out (−)</th>
+                  <th className="py-2.5 px-3 text-right text-amber-700">Shortage</th>
                   <th className="py-2.5 px-3 text-right">Running Balance</th>
                 </tr>
               </thead>
@@ -1621,6 +1496,13 @@ export default function WorkstationManager({
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-semibold text-rose-700 whitespace-nowrap">
                         {row.outQty > 0 ? `-${ledgerUnitFilter === "PIECES" ? row.outQty : row.outQty.toFixed(2)} ${unitLabel}` : "—"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-amber-700 whitespace-nowrap">
+                        {row.shortageQty > 0
+                          ? `-${ledgerUnitFilter === "PIECES" ? row.shortageQty : row.shortageQty.toFixed(2)} ${unitLabel}`
+                          : row.shortageQty < 0
+                          ? `+${ledgerUnitFilter === "PIECES" ? Math.abs(row.shortageQty) : Math.abs(row.shortageQty).toFixed(2)} ${unitLabel}`
+                          : "—"}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-zinc-950 whitespace-nowrap">
                         {ledgerUnitFilter === "PIECES" ? row.runningBalance : row.runningBalance.toFixed(2)} {unitLabel}
