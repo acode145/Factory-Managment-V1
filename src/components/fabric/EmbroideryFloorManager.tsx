@@ -888,13 +888,8 @@ export default function EmbroideryFloorManager({
       )}
       {view === "ledger" && (
       <div className="bg-white border border-zinc-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100">
-          <div>
-            <h3 className="text-sm font-bold text-zinc-950">Embroidery Ledger (In / Out & Running Balance)</h3>
-            <p className="text-xs text-zinc-500">
-              Chronological stock movements into and out of Embroidery
-            </p>
-          </div>
+        <div className="flex flex-col gap-3 pb-3 border-b border-zinc-100">
+          <h3 className="text-sm font-bold text-zinc-950">Embroidery Ledger (In / Out & Running Balance)</h3>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex p-0.5 bg-zinc-100 rounded-lg text-xs font-semibold border border-zinc-200">
               <button
