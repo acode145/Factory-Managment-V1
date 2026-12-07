@@ -303,9 +303,14 @@ export default function EmbroideryFloorManager({
         return true;
       });
 
-    const chronological = [...filtered].sort(
-      (a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-    );
+    const chronological = [...filtered].sort((a: any, b: any) => {
+      const ta = new Date(a.timestamp).getTime();
+      const tb = new Date(b.timestamp).getTime();
+      if (ta !== tb) return ta - tb;
+      const aIsIn = a.inQty > 0 && a.outQty === 0 ? 0 : 1;
+      const bIsIn = b.inQty > 0 && b.outQty === 0 ? 0 : 1;
+      return aIsIn - bIsIn;
+    });
 
     let running = 0;
     const withBalance = chronological.map((row: any) => {

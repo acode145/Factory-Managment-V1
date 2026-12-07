@@ -262,6 +262,19 @@ export default async function DashboardPage({
       const sh = lotEntries.reduce((s: number, e: any) => s + Number(e.shrinkageMeters || 0), 0);
       availableMeters = Math.max(0, Number((c - d - sh).toFixed(2)));
     }
+    const lotTransfers = transfers.filter(
+      (t: any) =>
+        t.status !== "REJECTED" &&
+        !t.isCuttingTransformation &&
+        t.fromDepartment !== t.toDepartment &&
+        t.inwardId === i.id &&
+        t.unit !== "PIECES"
+    );
+    const lotAtOtherDeptMeters = lotTransfers.reduce((s: number, t: any) => {
+      const q = t.unit === "YARDS" ? yardsToMeters(Number(t.quantity || 0)) : Number(t.quantity || 0);
+      return t.fromDepartment === "STORE" ? s + q : t.toDepartment === "STORE" ? s - q : s;
+    }, 0);
+    availableMeters = Math.max(0, Number((availableMeters - lotAtOtherDeptMeters).toFixed(2)));
     return {
       id: i.id,
       igpNumber: i.igpNumber,
@@ -293,6 +306,15 @@ export default async function DashboardPage({
         let availableQty = Number(it.measuredQty || 0);
         let availableMeters: number | null = null;
 
+        const itemTransfers = transfers.filter(
+          (t: any) =>
+            t.status !== "REJECTED" &&
+            !t.isCuttingTransformation &&
+            t.fromDepartment !== t.toDepartment &&
+            (t.inwardItemId === it.id ||
+              (!t.inwardItemId && i.items.length === 1 && t.inwardId === i.id))
+        );
+
         if (it.unit === "PIECES") {
           if (itemEntries.length > 0) {
             const c = itemEntries.reduce((s: number, e: any) => s + Number(e.creditPieces || 0), 0);
@@ -300,6 +322,12 @@ export default async function DashboardPage({
             const sh = itemEntries.reduce((s: number, e: any) => s + Number(e.shortagePieces || 0), 0);
             availableQty = Math.max(0, c - d - sh);
           }
+          const atOtherDeptPieces = itemTransfers.reduce((s: number, t: any) => {
+            if (t.unit !== "PIECES") return s;
+            const q = Number(t.quantity || 0);
+            return t.fromDepartment === "STORE" ? s + q : t.toDepartment === "STORE" ? s - q : s;
+          }, 0);
+          availableQty = Math.max(0, availableQty - atOtherDeptPieces);
         } else {
           // CONTINUOUS fabric (METERS or YARDS)
           if (itemEntries.length > 0) {
@@ -315,6 +343,12 @@ export default async function DashboardPage({
                 ? yardsToMeters(Number(it.measuredQty))
                 : Number(it.measuredQty);
           }
+          const atOtherDeptMeters = itemTransfers.reduce((s: number, t: any) => {
+            if (t.unit === "PIECES") return s;
+            const q = t.unit === "YARDS" ? yardsToMeters(Number(t.quantity || 0)) : Number(t.quantity || 0);
+            return t.fromDepartment === "STORE" ? s + q : t.toDepartment === "STORE" ? s - q : s;
+          }, 0);
+          availableMeters = Math.max(0, Number((availableMeters - atOtherDeptMeters).toFixed(2)));
           if (it.unit === "YARDS") {
             availableQty = Number(metersToYards(availableMeters).toFixed(2));
           } else {

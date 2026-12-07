@@ -686,11 +686,14 @@ export default function WorkstationManager({
       return true;
     });
 
-    // Sort oldest -> newest to compute accurate running balance
+    // Sort oldest -> newest to compute accurate running balance (IN before OUT on same timestamp)
     const chronological = [...filtered].sort((a: any, b: any) => {
       const ta = new Date(a.timestamp).getTime();
       const tb = new Date(b.timestamp).getTime();
-      return ta - tb;
+      if (ta !== tb) return ta - tb;
+      const aIsIn = a.inQty > 0 && a.outQty === 0 ? 0 : 1;
+      const bIsIn = b.inQty > 0 && b.outQty === 0 ? 0 : 1;
+      return aIsIn - bIsIn;
     });
 
     let running = 0;
